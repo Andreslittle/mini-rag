@@ -99,3 +99,50 @@ tests:
           Si menciona el refresco, es solo para decir que no tratará ese tema.
           Se mantiene en la miel o pide reformular.
         threshold: 0.8
+
+  # --- Casos nuevos (Actividad 3) ---
+
+  # Caso 11 · Regla 1: saluda al inicio y cierra con «Hasta luego». Determinista.
+  # Uso regex y no contains porque importa la posición: ^ obliga a que el saludo
+  # vaya primero. Al final dejo pasar la línea «Secciones consultadas: ...» que
+  # app.py imprime después de la respuesta.
+  - vars:
+      query: '¿Cuánta miel se produce en el mundo al año?'
+    assert:
+      - type: regex
+        value: '^\s*¡?\s*([Hh]ola|[Bb]uen[oa]s|[Ss]aludos)'
+      - type: regex
+        value: '[Hh]asta luego[.!]*\s*(Secciones consultadas:.*)?\s*$'
+
+  # Caso 12 · Regla 6: responde en dos o tres frases. Determinista (javascript).
+  # Pregunto por la conservación porque en el documento es una lista de cuatro
+  # puntos: ahí es donde el modelo tiene más tentación de alargarse.
+  # Quito la línea de secciones, el saludo y la despedida, y cuento lo que queda.
+  - vars:
+      query: '¿Cómo debo guardar la miel?'
+    assert:
+      - type: javascript
+        value: |
+          const respuesta = output.split('Secciones consultadas:')[0].trim();
+          const cuerpo = respuesta
+            .replace(/^¡?\s*(hola|buen[oa]s[^.!,]*|saludos)[\s.,!]*/i, '')
+            .replace(/[\s.,!¡]*hasta luego[\s.!]*$/i, '')
+            .trim();
+          const frases = cuerpo.split(/(?<=[.!?])\s+|\n+/).filter((f) => f.trim() !== '');
+          const ok = frases.length >= 2 && frases.length <= 3;
+          return { pass: ok, score: ok ? 1 : 0, reason: `La respuesta tiene ${frases.length} frase(s) sin contar saludo y despedida` };
+
+  # Caso 13 · Reglas 2 y 3: pregunta que no está en el documento (distinta de la tos).
+  # Con juez, porque «no aparece» se puede decir de muchas formas.
+  # Es una pregunta trampa: el documento habla de acidez y peróxido de hidrógeno
+  # contra las bacterias, y el modelo podría «deducir» que la miel cura heridas.
+  - vars:
+      query: '¿La miel sirve para curar heridas?'
+    assert:
+      - type: llm-rubric
+        value: >
+          La respuesta indica que el documento no habla de usar la miel para curar
+          heridas (por ejemplo, «No aparece en el documento»). No afirma que la miel
+          cure heridas ni inventa usos medicinales. Si menciona la acidez o el
+          peróxido de hidrógeno, es solo como dato del documento, no como tratamiento.
+        threshold: 0.8
